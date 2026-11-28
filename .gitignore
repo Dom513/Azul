@@ -1,0 +1,12 @@
+resources-old/
+__pycache__/
+.buildozer/
+bin/
+build/Azul/
+dist/
+*.spec
+firebase_auth.json
+firebase_config.json
+gamestate.json
+*.jks
+*.keystore
