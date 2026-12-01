@@ -5,7 +5,7 @@ A. CORE
   FPS, base_path, resources_path, IS_DESKTOP_WINDOWS, noop()
   TILE_COLOURS, WALL_ROWS[r] (rotated wall row), WALL_COL[r][colour], MINUS_SCORES
   resources.load_image(name, size=None, angle=None) / .font(size) / .clear()
-  game_state: running, scenes, current_scene, rects_to_draw, mode, difficulty, colour_blind, news_seen_id,
+  game_state: running, scenes, current_scene, rects_to_draw, mode, difficulty, colour_blind, news_seen_id, welcome_seen,
     single_player_number_of_players / multiplayer_number_of_players (default 2), player_names, online_name,
     landscape (property, use instead of sw >= sh: always False on Android, which is portrait-locked),
     text_col, border_col, player_cols, bg_image, popup_image, tile_size_ratio,
@@ -227,12 +227,17 @@ class GameState:
     def load_game_state(self):
         self.mode, self.difficulty, self.colour_blind = "light", "medium", "off"
         self.news_seen_id = "New"  # menu news popup has been shown
+        self.welcome_seen = True   # existing players (a save file without the key) never get the welcome
         try:
             with open(data_path("gamestate.json"), "r") as f:
                 data = json.load(f)
             loaded = (data["mode"], data["difficulty"], data["colour_blind"])
             self.news_seen_id = str(data.get("news_seen_id", "New"))
             self.online_name = str(data.get("online_name", "Player"))
+            self.welcome_seen = bool(data.get("welcome_seen", True))
+        except FileNotFoundError:
+            self.welcome_seen = False  # no save file at all: a brand new install
+            return
         except (OSError, json.JSONDecodeError, KeyError, TypeError, AttributeError):
             return
         self.mode, self.difficulty, self.colour_blind = loaded
@@ -242,7 +247,7 @@ class GameState:
             with open(data_path("gamestate.json"), "w") as f:
                 json.dump({"mode": self.mode, "difficulty": self.difficulty,
                            "colour_blind": self.colour_blind, "news_seen_id": self.news_seen_id,
-                           "online_name": self.online_name}, f)
+                           "online_name": self.online_name, "welcome_seen": self.welcome_seen}, f)
         except OSError:
             log_once("could not save gamestate.json")
 

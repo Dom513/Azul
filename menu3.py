@@ -9,6 +9,9 @@ Navigation buttons (callback -> scene): settings -> "settings",
   support -> "support", how to play -> "how_to_play".
 Decorative tile buttons have no clicked image (disabled, no glow, no callback).
 
+Welcome popup: shown only on a brand new install (no gamestate.json yet; game_state.welcome_seen), once, and
+instead of the news popup. Edit WELCOME_* below.
+
 News popup: shown once, the first time the menu opens after an install/update (game_state.news_seen_id, saved in
 gamestate.json, which an update wipes). To change it for a release, edit NEWS_TITLE / NEWS_LINES / NEWS_BUTTONS below.
 Each button is (art name, label, fallback plate, scene to open or None to just close); art_button uses
@@ -29,6 +32,12 @@ NEWS_LINES = ["Online multiplayer has been", "improved! Now you can share", "you
 NEWS_BUTTONS = [("online_play", "Play online", "blue_tile.png", "online_menu"),
                 ("close", "Close", "red_tile.png", None)]
 NEWS_ID = "Share room codes"  # change this whenever NEWS_* changes, so the popup shows again
+
+# ---- welcome popup: only ever shown on a brand new install, and then instead of the news popup ----
+WELCOME_TITLE = "Welcome to AzuGo!"
+WELCOME_LINES = ["Thanks for downloading!", "New to Azul? Check out the", "How To Play guide before your", "first game."]
+WELCOME_BUTTONS = [("how_to_play", "How to play", "green_tile.png", "how_to_play"),
+                   ("close", "Close", "red_tile.png", None)]
 
 TILE_IMAGES = ["red_tile.png", "blue_tile.png", "green_tile.png", "yellow_tile.png", "purple_tile.png"]
 
@@ -57,9 +66,10 @@ DECORATION_POSITIONS = {
 
 
 class NewsPopup(Popup):
-    """Title, text lines and buttons from the NEWS_* constants. It is the Menu's modal (Page gates its events)."""
+    """Title, text lines and buttons (the NEWS_* or WELCOME_* constants). It is the Menu's modal (Page gates its events)."""
 
-    def __init__(self, parent):
+    def __init__(self, parent, title, lines, buttons):
+        self.title, self.lines, self.button_specs = title, lines, buttons
         super().__init__(parent, 1)
 
     def build(self):
@@ -70,12 +80,12 @@ class NewsPopup(Popup):
         super().build()
         rect, unit = self.original_rect, game_state.unit
         self.texts = []
-        self.add_text(NEWS_TITLE, 0.1, rect.y + rect.height * 0.15)
-        for i, line in enumerate(NEWS_LINES):
+        self.add_text(self.title, 0.1, rect.y + rect.height * 0.15)
+        for i, line in enumerate(self.lines):
             self.add_text(line, 0.055, rect.y + rect.height * 0.32 + i * unit * 0.07)
         self.buttons = []
-        n = len(NEWS_BUTTONS)
-        for i, (name, label, plate, scene) in enumerate(NEWS_BUTTONS):
+        n = len(self.button_specs)
+        for i, (name, label, plate, scene) in enumerate(self.button_specs):
             pos = ((rect.x + rect.width * (i + 1) / (n + 1)) / sw, (rect.y + rect.height * 0.8) / sh)
             self.buttons.append(art_button(name, label, plate, pos, 0.15 if land else 0.175,
                                            lambda scene=scene: self.parent.close_news(scene)))
@@ -87,12 +97,17 @@ class Menu(Page):
         landscape = game_state.landscape
         self.create_title(landscape)
         self.create_buttons(landscape)
-        # the popup is only made when there is news to show; Page.build() builds it with the rest
-        news = self.modal is None and game_state.news_seen_id != NEWS_ID
+        # the popup is only made when there is something to show; Page.build() builds it with the rest.
+        # First install: the welcome popup, and the news is marked seen so it doesn't follow it.
+        first_install = not game_state.welcome_seen
+        news = self.modal is None and (first_install or game_state.news_seen_id != NEWS_ID)
         if news:
-            self.modal = NewsPopup(self)
+            content = (WELCOME_TITLE, WELCOME_LINES, WELCOME_BUTTONS) if first_install \
+                else (NEWS_TITLE, NEWS_LINES, NEWS_BUTTONS)
+            self.modal = NewsPopup(self, *content)
         super().build()
         if news:
+            game_state.welcome_seen = True
             game_state.news_seen_id = NEWS_ID
             game_state.save()
             show(self.modal)
